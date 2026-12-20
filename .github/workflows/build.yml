@@ -16,27 +16,47 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # used only if the repo has no gradlew; version matches gradle-wrapper.properties
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.7.1
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Locate project (folder that contains build.gradle)
+        id: loc
+        shell: bash
+        run: |
+          f=$(find . -maxdepth 3 -name build.gradle -not -path './.git/*' | head -n1)
+          if [ -z "$f" ]; then
+            echo "build.gradle not found. Repo contents:"; ls -la; exit 1
+          fi
+          dir=$(dirname "$f")
+          echo "Project dir: $dir"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
       - name: Build
         shell: bash
+        working-directory: ${{ steps.loc.outputs.dir }}
         run: |
           set -o pipefail
-          ./gradlew build --stacktrace --no-daemon 2>&1 | tee build.log
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew build --stacktrace --no-daemon 2>&1 | tee build.log
+          else
+            echo "gradlew missing - using installed Gradle"
+            gradle build --stacktrace --no-daemon 2>&1 | tee build.log
+          fi
 
       - name: Upload jar
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: OpenVCore-jar
-          path: build/libs/*.jar
+          path: ${{ steps.loc.outputs.dir }}/build/libs/*.jar
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: build.log
+          path: ${{ steps.loc.outputs.dir }}/build.log
+          if-no-files-found: ignore
