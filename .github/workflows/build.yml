@@ -16,10 +16,20 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # used only if the repo has no gradlew; version matches gradle-wrapper.properties
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.7.1
+
+      - name: Unzip project if uploaded as zip
+        shell: bash
+        run: |
+          if [ -z "$(find . -maxdepth 3 -name build.gradle -not -path './.git/*' | head -n1)" ]; then
+            z=$(find . -maxdepth 1 -name '*.zip' | head -n1)
+            if [ -n "$z" ]; then
+              echo "Unzipping $z"
+              unzip -q "$z" -d unpacked
+            fi
+          fi
 
       - name: Locate project (folder that contains build.gradle)
         id: loc
